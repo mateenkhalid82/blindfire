@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildArena, ARENA_INFO, canvasTex, setAniso } from './arenas.js';
 import * as sfx from './sfx.js';
 import * as chal from './challenges.js';
+import * as net from './net.js';
 
 const $ = id => document.getElementById(id);
 const SQ3 = Math.sqrt(3), RADIUS = 5, CAGE_R = 1.5 * RADIUS + 3.2, GUN_Y = 0.72;
@@ -238,16 +239,9 @@ function fireTracer(from, angle, color) {
 }
 
 // ---------- network + state ----------
-let S = null, myId = null, clockSkew = 0, lastPhaseKey = '', es = null, leaving = false;
+let S = null, myId = null, clockSkew = 0, lastPhaseKey = '', session = null, connecting = false;
 const me = { q: 0, r: 0, angle: 0, homeQ: 0, homeR: 0 };
 let revealT0 = 0, revealEvents = [], feedIds = new Set(), lastTick = -1, match = null;
-
-async function post(path, body) {
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Something went wrong');
-  return data;
-}
 
 const myPlayer = () => S && S.players.find(p => p.id === myId);
 const isHost = () => S && S.hostId === myId;
@@ -270,27 +264,32 @@ function nameValue() {
 
 async function joinRoom(mode, code, errEl) {
   sfx.initAudio(); sfx.click();
-  const name = nameValue(); if (!name) return;
-  errEl.textContent = '';
+  const name = nameValue(); if (!name || connecting) return;
+  errEl.textContent = mode === 'solo' ? '' : 'Connecting…';
+  connecting = true;
   try {
-    const r = await post('/join', { name, mode, code });
-    myId = r.id; leaving = false; connect();
+    const s = await net.start(mode, name, code, onNet);
+    session = s; // for solo the first state already arrived inside start(); that is fine
+    errEl.textContent = '';
   } catch (e) { errEl.textContent = e.message; }
+  connecting = false;
 }
 
-function connect() {
-  if (es) es.close();
-  es = new EventSource(`/events?id=${encodeURIComponent(myId)}`);
-  es.onmessage = ev => onState(JSON.parse(ev.data));
-  es.onerror = () => {
-    if (es.readyState === EventSource.CLOSED && !leaving) { leaveToMenu(); $('menuErr').textContent = 'Lost the connection to the game.'; }
-  };
+function onNet(m) {
+  if (m.type === 'state') return onState(m.state);
+  if (m.type === 'error') {
+    if (!S) { leaveToMenu(); screen('friends'); $('friendsErr').textContent = m.msg; return; } // refused before getting in
+    $('startErr').textContent = m.msg;
+    return;
+  }
+  if (m.type === 'closed') { leaveToMenu(); $('menuErr').textContent = m.msg; }
 }
+
+const send = msg => { if (session) session.send(msg); };
 
 function leaveToMenu() {
-  leaving = true;
-  if (es) es.close();
-  es = null; S = null; myId = null; lastPhaseKey = ''; match = null;
+  if (session) session.leave();
+  session = null; S = null; myId = null; lastPhaseKey = ''; match = null;
   for (const a of avatars.values()) scene.remove(a.group);
   avatars.clear();
   buildBoard(fullBoard());
@@ -300,12 +299,12 @@ function leaveToMenu() {
 let inputTimer = 0;
 function sendInput(now = false) {
   if (!S || S.phase !== 'aim') return;
-  const go = () => { inputTimer = 0; post('/input', { id: myId, q: me.q, r: me.r, angle: me.angle }).catch(() => {}); };
+  const go = () => { inputTimer = 0; send({ t: 'input', q: me.q, r: me.r, angle: me.angle }); };
   if (now) { clearTimeout(inputTimer); go(); } else if (!inputTimer) inputTimer = setTimeout(go, 90); // throttle, not debounce
 }
 
 function onState(s) {
-  S = s; clockSkew = s.now - Date.now();
+  S = s; myId = s.me; clockSkew = s.now - Date.now();
   setArena(s.settings.arena);
   const phaseKey = `${s.round}:${s.phase}`, changed = phaseKey !== lastPhaseKey;
   lastPhaseKey = phaseKey;
@@ -459,7 +458,8 @@ for (const [id, info] of Object.entries(ARENA_INFO)) {
 
 async function setting(change) {
   if (!isHost()) return;
-  try { await post('/settings', { id: myId, ...change }); } catch (e) { $('startErr').textContent = e.message; }
+  $('startErr').textContent = '';
+  send({ t: 'settings', ...change });
 }
 
 function renderLobby() {
@@ -527,7 +527,7 @@ $('leaveLobby').addEventListener('click', () => { sfx.click(); leaveToMenu(); })
 $('leaveGame').addEventListener('click', () => { sfx.click(); leaveToMenu(); });
 $('startBtn').addEventListener('click', async () => {
   sfx.click(); $('startErr').textContent = '';
-  try { await post('/start', { id: myId }); } catch (e) { $('startErr').textContent = e.message; }
+  send({ t: 'start' });
 });
 $('botsMinus').addEventListener('click', () => { sfx.click(); setting({ bots: S.settings.bots - 1 }); });
 $('botsPlus').addEventListener('click', () => { sfx.click(); setting({ bots: S.settings.bots + 1 }); });

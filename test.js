@@ -1,6 +1,7 @@
 // Run: node test.js
-const assert = require('node:assert');
-const L = require('./logic');
+import assert from 'node:assert';
+import * as L from './public/logic.js';
+import { createHost } from './public/host.js';
 
 // Seeded random so the tests are repeatable.
 const seeded = (s = 42) => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
@@ -53,4 +54,35 @@ for (let i = 0; i < 30; i++) {
 }
 assert.ok(aimed > 0 && missed === 0, `hard bot always covers the only safe tile (aimed ${aimed}, missed ${missed})`);
 
-console.log('all logic tests passed');
+// ---- Match engine (host.js) with a fake clock so a whole match runs instantly ----
+const queue = [];
+globalThis.setTimeout = (fn, ms) => { const t = { fn, at: (queue.now || 0) + ms }; queue.push(t); return t; };
+globalThis.clearTimeout = t => { const i = queue.indexOf(t); if (i >= 0) queue.splice(i, 1); };
+const runAll = (limit = 2000) => { while (queue.length && limit--) { queue.sort((a, b) => a.at - b.at); const t = queue.shift(); queue.now = t.at; t.fn(); } };
+
+const inbox = { a: [], b: [] };
+const host = createHost({ code: 'TEST', solo: false });
+const a = host.join('Alice', m => inbox.a.push(m)), b = host.join('Bob<script>', m => inbox.b.push(m));
+const last = who => inbox[who].at(-1).state;
+assert.strictEqual(last('b').players.find(p => p.id === b).name, 'Bobscript', 'names are cleaned');
+assert.strictEqual(last('a').hostId, a, 'first player hosts');
+assert.match(host.handle(b, { t: 'start' }), /Only the host/, 'guests cannot start');
+assert.match(host.handle(b, { t: 'settings', bots: 3 }), /Only the host/, 'guests cannot change settings');
+assert.strictEqual(host.handle(a, { t: 'settings', bots: 3, difficulty: 'hard', timer: 10, arena: 'frozen' }), null);
+assert.deepStrictEqual(last('b').settings, { arena: 'frozen', timer: 10, bots: 3, difficulty: 'hard' });
+assert.strictEqual(host.handle(a, { t: 'start' }), null);
+let v = last('b');
+assert.strictEqual(v.phase, 'aim');
+assert.strictEqual(v.players.length, 5, '2 people + 3 bots');
+assert.ok(v.players.filter(p => p.id !== b).every(p => p.q === undefined && p.angle === undefined), 'others are hidden while aiming');
+const mine = v.players.find(p => p.id === b);
+assert.strictEqual(host.handle(b, { t: 'input', q: mine.q + 5, r: mine.r, angle: 1 }), null, 'bad moves are ignored, not errors');
+runAll();
+const end = last('a');
+assert.strictEqual(end.phase, 'lobby', 'match finished and returned to the lobby');
+assert.strictEqual(end.players.length, 2, 'bots leave after the match');
+assert.ok(inbox.a.some(m => m.state.phase === 'reveal') && inbox.a.some(m => m.state.phase === 'over'), 'went through reveal and the end screen');
+host.leave(a);
+assert.strictEqual(last('b').hostId, b, 'host passes on when the host leaves');
+
+console.log('all logic and match tests passed');

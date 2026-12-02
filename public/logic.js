@@ -110,4 +110,4 @@ function botThink(bot, { tiles, doomed, opponents, difficulty }, rng = Math.rand
   return { q, r, angle };
 }
 
-module.exports = { RADIUS, MOVE_RANGE, MIN_TILES, ARENAS, DIFFICULTIES, dist, key, parse, toXY, makeBoard, shotHits, resolveShots, pickDoomed, botThink };
+export { RADIUS, MOVE_RANGE, MIN_TILES, ARENAS, DIFFICULTIES, dist, key, parse, toXY, makeBoard, shotHits, resolveShots, pickDoomed, botThink };

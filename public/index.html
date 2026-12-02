@@ -6,7 +6,8 @@
 <title>Blindfire · a shooting gallery where nobody can see</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Libre+Franklin:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="./style.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -54,7 +55,7 @@
         <button class="stamp" type="submit">Join</button>
       </form>
       <div class="err" id="friendsErr" role="alert"></div>
-      <p class="fine">Friends on the same Wi-Fi open the address shown in the server window. Friends elsewhere need the game hosted online.</p>
+      <p class="fine">Whoever opens the room hosts the match in their browser, so keep that tab open while you play.</p>
     </div>
   </section>
 
@@ -108,6 +109,6 @@
   <div id="banner" class="hidden"></div>
   <div id="toasts" aria-live="polite"></div>
 
-  <script type="module" src="/game.js"></script>
+  <script type="module" src="./game.js"></script>
 </body>
 </html>
