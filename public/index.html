@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blindfire · a shooting gallery where nobody can see</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Courier+Prime:wght@400;700&family=Libre+Franklin:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+  <div id="dim"></div>
+  <div id="flash"></div>
+
+  <!-- Title screen -->
+  <section id="menu" class="screen">
+    <div class="poster">
+      <div class="poster-top">Est. tonight · admit one</div>
+      <h1>Blind<span>fire</span></h1>
+      <p class="sub">The shooting gallery where <em>nobody</em> can see.</p>
+      <label class="field">
+        <span>Your name on the ticket</span>
+        <input id="name" maxlength="16" autocomplete="off" placeholder="e.g. Mateen">
+      </label>
+      <div class="menu-buttons">
+        <button class="ticket red" data-go="solo">Play solo<small>you vs. the bots</small></button>
+        <button class="ticket teal" data-go="friends">Play with friends<small>room code</small></button>
+        <button class="ticket mustard" data-go="challenges">Challenges<small id="chalCount">0 / 12</small></button>
+      </div>
+      <div class="err" id="menuErr" role="alert"></div>
+      <div class="howto">
+        <b>How it plays:</b> everyone hides. You get a few seconds to step and aim. Then the lights come on and every gun fires at once.
+        Tiles marked with a red X fall away after the shot. Last one standing takes the prize.
+      </div>
+      <label class="volume"><span>Sound</span><input id="volume" type="range" min="0" max="100" value="80" aria-label="Sound volume"></label>
+    </div>
+  </section>
+
+  <!-- Friends: create or join -->
+  <section id="friends" class="screen hidden">
+    <div class="card narrow">
+      <button class="back" data-go="menu" aria-label="Back to menu">← back</button>
+      <h2>Play with friends</h2>
+      <button class="ticket teal" id="createRoom">Open a new room<small>you'll get a code to share</small></button>
+      <div class="or">or join one</div>
+      <form id="joinForm" class="row">
+        <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="Room code">
+        <button class="stamp" type="submit">Join</button>
+      </form>
+      <div class="err" id="friendsErr" role="alert"></div>
+      <p class="fine">Friends on the same Wi-Fi open the address shown in the server window. Friends elsewhere need the game hosted online.</p>
+    </div>
+  </section>
+
+  <!-- Lobby -->
+  <section id="lobby" class="screen hidden">
+    <div class="card wide">
+      <button class="back" id="leaveLobby" aria-label="Leave room">← leave</button>
+      <div class="lobby-head">
+        <h2 id="lobbyTitle">Lobby</h2>
+        <div class="code-badge" id="codeBadge" title="Share this code">Room <b id="roomCode">----</b></div>
+      </div>
+      <div class="lobby-grid">
+        <div>
+          <h3>Players</h3>
+          <ul class="plist" id="lobbyList"></ul>
+          <p class="fine" id="botNote"></p>
+        </div>
+        <div>
+          <h3>Arena</h3>
+          <div class="arenas" id="arenaCards"></div>
+          <div class="opts">
+            <div class="opt"><span>Bots</span><div class="stepper"><button id="botsMinus" aria-label="Fewer bots">−</button><b id="botsVal">0</b><button id="botsPlus" aria-label="More bots">+</button></div></div>
+            <div class="opt"><span>Bot skill</span><div class="seg" id="diffSeg"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
+            <div class="opt"><span>Aim time</span><div class="seg" id="timerSeg"><button data-v="10">10s</button><button data-v="15">15s</button><button data-v="20">20s</button><button data-v="30">30s</button></div></div>
+          </div>
+        </div>
+      </div>
+      <button class="ticket red big" id="startBtn">Raise the curtain</button>
+      <div class="err" id="startErr" role="alert"></div>
+    </div>
+  </section>
+
+  <!-- Challenges -->
+  <section id="challenges" class="screen hidden">
+    <div class="card wide">
+      <button class="back" data-go="menu" aria-label="Back to menu">← back</button>
+      <h2>Challenges</h2>
+      <div class="stats" id="statsRow"></div>
+      <div class="chal-grid" id="chalGrid"></div>
+    </div>
+  </section>
+
+  <!-- In-game HUD -->
+  <div id="hud" class="hidden">
+    <div id="clock"><div id="phase"></div><div id="timer" aria-live="polite"></div></div>
+    <div id="roster"><ul class="plist" id="rosterList"></ul></div>
+    <div id="feed" aria-live="polite"></div>
+    <div id="hint"></div>
+    <button id="leaveGame" class="stamp small">Leave</button>
+  </div>
+  <div id="banner" class="hidden"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="/game.js"></script>
+</body>
+</html>

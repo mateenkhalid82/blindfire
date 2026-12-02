@@ -1,0 +1,9 @@
+# Render blueprint: Render reads this when you deploy the repository (New > Blueprint).
+services:
+  - type: web
+    name: blindfire
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /

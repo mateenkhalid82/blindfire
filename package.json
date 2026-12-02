@@ -1,0 +1,14 @@
+{
+  "name": "blindfire",
+  "version": "1.0.0",
+  "description": "Blindfire: a multiplayer browser shooting gallery where nobody can see.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
