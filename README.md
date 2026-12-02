@@ -1,3 +1,14 @@
+---
+title: Blindfire
+emoji: 🎯
+colorFrom: red
+colorTo: yellow
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Multiplayer shooting gallery where nobody can see
+---
+
 # Blindfire
 
 A multiplayer browser shooting gallery where nobody can see. Hide, aim blind, and when the lights come on everyone fires at once. Tiles marked with a red X fall away. Last one standing wins.
