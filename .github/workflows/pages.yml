@@ -23,6 +23,13 @@ jobs:
         with:
           node-version: 22
       - run: node test.js
+      # Pages lets browsers cache files for 10 minutes; versioned URLs keep every visitor on one consistent build.
+      - name: Version file URLs
+        run: |
+          v=${GITHUB_SHA::7}
+          sed -i "s#from '\(\./[a-z]*\.js\)'#from '\1?v=$v'#g" public/*.js
+          sed -i "s#\"\(\./game\.js\)\"#\"\1?v=$v\"#; s#\"\(\./style\.css\)\"#\"\1?v=$v\"#" public/index.html
+          grep -c "?v=$v" public/index.html public/game.js public/net.js public/host.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
