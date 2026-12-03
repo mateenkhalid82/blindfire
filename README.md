@@ -13,7 +13,7 @@ A multiplayer browser shooting gallery where nobody can see. Hide, aim blind, an
 The site is a plain static website on GitHub Pages: free, no server to pay for.
 
 - **Solo:** the whole match runs in your own browser.
-- **With friends:** whoever clicks **Open a new room** runs the match in their browser. Friends type the room code and connect straight to that browser, peer-to-peer, using the free PeerJS connection service.
+- **With friends:** whoever clicks **Open a new room** runs the match in their browser. Friends type the room code and connect straight to that browser, peer-to-peer. Trystero finds peers through several free public relays at once, so one relay going down does not stop rooms.
 
 Good to know:
 

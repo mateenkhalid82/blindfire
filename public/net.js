@@ -1,22 +1,22 @@
 // How players reach the match engine (host.js).
 // solo:   the engine runs in this page.
-// create: the engine runs in this page and friends connect to it peer-to-peer (PeerJS, global `Peer`).
+// create: the engine runs in this page; friends connect peer-to-peer through Trystero, which finds peers via
+//         several public Nostr relays at once, so one relay being down doesn't stop rooms.
 // join:   this page connects to the room creator's page by room code.
 import { createHost } from './host.js';
 
-const PREFIX = 'blindfire-mk82-v1-'; // namespaces our room codes on the shared PeerJS server
+const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm';
+const APP_ID = 'blindfire-mk82-v2';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const randomCode = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-const PEER_OPTS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 
-function openPeer(id) {
-  return new Promise((resolve, reject) => {
-    if (typeof Peer === 'undefined') return reject(new Error('Could not load the connection library. Check your internet.'));
-    const peer = id ? new Peer(id, PEER_OPTS) : new Peer(PEER_OPTS);
-    const fail = e => { peer.destroy(); reject(e); };
-    peer.once('open', () => { peer.off('error', fail); resolve(peer); });
-    peer.once('error', fail);
-  });
+async function openRoom(code) {
+  // Loaded only for online play, so solo still works if the CDN or relays are unreachable.
+  const { joinRoom } = await import(TRYSTERO).catch(() => { throw new Error('Could not load the connection library. Check your internet.'); });
+  // identity 'none': every tab is its own player (the default would merge tabs of one browser into one user).
+  const room = joinRoom({ appId: APP_ID, identity: 'none', relayConfig: { redundancy: 5, warnOnRelayFailure: false } }, code);
+  const action = room.makeAction('m');
+  return { room, send: (data, peerId) => action.send(data, { target: peerId }).catch(() => {}), onMessage: fn => action.onMessage(fn) };
 }
 
 // Start a session. onMsg receives { type: 'state', state } | { type: 'error', msg } | { type: 'closed', msg }.
@@ -32,55 +32,50 @@ export async function start(mode, name, code, onMsg) {
   }
 
   if (mode === 'create') {
-    let peer, roomCode;
-    for (let tries = 0; !peer; tries++) {
-      roomCode = randomCode();
-      try { peer = await openPeer(PREFIX + roomCode); } catch (e) {
-        if (e.type !== 'unavailable-id' || tries > 5) throw new Error(e.type === 'unavailable-id' ? 'Could not open a room, try again' : 'Could not reach the connection service. Check your internet.');
-      }
-    }
+    // shortcut: a fresh random code is assumed free (331,776 codes); add a "room taken" check if rooms get busy.
+    const roomCode = randomCode();
+    const net = await openRoom(roomCode);
     const host = createHost({ code: roomCode, solo: false });
     const myId = host.join(name, onMsg);
-    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); }); // keep the code reachable for late joiners
-    peer.on('connection', conn => {
-      let pid = null;
-      conn.on('data', d => {
-        if (!pid) {
-          if (!d || d.t !== 'hello') return;
-          try {
-            pid = host.join(d.name, m => { if (conn.open) conn.send(m); });
-          } catch (e) { conn.send({ type: 'error', msg: e.message }); setTimeout(() => conn.close(), 500); }
-          return;
-        }
-        const err = host.handle(pid, d);
-        if (err && conn.open) conn.send({ type: 'error', msg: err });
-      });
-      conn.on('close', () => { if (pid) host.leave(pid); pid = null; });
-      conn.on('error', () => { if (pid) host.leave(pid); pid = null; });
+    const byPeer = new Map(); // peerId -> player id in the engine
+    net.room.onPeerJoin(({ peerId }) => net.send({ type: 'host' }, peerId)); // tell newcomers who runs the room
+    net.onMessage((d, { peerId }) => {
+      if (!d || typeof d !== 'object') return;
+      if (!byPeer.has(peerId)) {
+        if (d.t !== 'hello') return;
+        try { byPeer.set(peerId, host.join(d.name, m => net.send(m, peerId))); } catch (e) { net.send({ type: 'error', msg: e.message }, peerId); }
+        return;
+      }
+      const err = host.handle(byPeer.get(peerId), d);
+      if (err) net.send({ type: 'error', msg: err }, peerId);
     });
+    net.room.onPeerLeave(({ peerId }) => { if (byPeer.has(peerId)) host.leave(byPeer.get(peerId)); byPeer.delete(peerId); });
     return {
       send: msg => { const err = host.handle(myId, msg); if (err) onMsg({ type: 'error', msg: err }); },
-      leave: () => { host.close(); peer.destroy(); },
+      leave: () => { host.close(); net.room.leave(); },
     };
   }
 
   // join
   const target = String(code || '').toUpperCase().replace(/[^A-Z]/g, '');
   if (target.length !== 4) throw new Error('Room codes are 4 letters');
-  const peer = await openPeer(null).catch(() => { throw new Error('Could not reach the connection service. Check your internet.'); });
-  const conn = await new Promise((resolve, reject) => {
-    const c = peer.connect(PREFIX + target, { reliable: true, serialization: 'json' });
-    const timer = setTimeout(() => reject(new Error('Could not reach that room. Check the code, or the host’s network may block direct connections.')), 12000);
-    peer.once('error', e => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? 'No room with that code' : 'Connection failed, try again')); });
-    c.once('open', () => { clearTimeout(timer); resolve(c); });
-  }).catch(e => { peer.destroy(); throw e; });
-
-  let leaving = false;
-  conn.on('data', d => onMsg(d));
-  conn.on('close', () => { if (!leaving) onMsg({ type: 'closed', msg: 'The host closed the room.' }); });
-  conn.send({ t: 'hello', name });
+  const net = await openRoom(target);
+  let hostPeer = null, leaving = false;
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { net.room.leave(); reject(new Error('No room with that code, or the host can’t be reached. Check the code and try again.')); }, 20000);
+    net.onMessage((d, { peerId }) => {
+      if (!hostPeer && d && d.type === 'host') {
+        hostPeer = peerId; clearTimeout(timer);
+        net.send({ t: 'hello', name }, hostPeer);
+        resolve();
+        return;
+      }
+      if (peerId === hostPeer) onMsg(d); // other guests are in the mesh too; only the host speaks for the room
+    });
+  });
+  net.room.onPeerLeave(({ peerId }) => { if (peerId === hostPeer && !leaving) onMsg({ type: 'closed', msg: 'The host closed the room.' }); });
   return {
-    send: msg => { if (conn.open) conn.send(msg); },
-    leave: () => { leaving = true; peer.destroy(); },
+    send: msg => net.send(msg, hostPeer),
+    leave: () => { leaving = true; net.room.leave(); },
   };
 }
